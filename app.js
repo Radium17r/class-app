@@ -4,16 +4,17 @@ const userName = tg?.initDataUnsafe?.user?.first_name || "دوست من";
 const page = document.getElementById("page");
 const nav = document.getElementById("nav");
 
-// ---------- ذخیره‌سازی (مرحله‌ی بعد به سرور وصل می‌شود) ----------
-function load(key) {
-  try { return JSON.parse(localStorage.getItem(key)) || []; }
-  catch { return []; }
-}
-function save(key, item) {
-  const list = load(key);
-  list.push({ ...item, date: new Date().toLocaleDateString("fa-IR") });
-  try { localStorage.setItem(key, JSON.stringify(list)); }
-  catch { alert("ذخیره نشد"); }
+// ---------- ارتباط با سرور ----------
+async function api(action, extra = {}) {
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action, initData: tg?.initData, ...extra }),
+    });
+    const data = await res.json();
+    if (data.error) { alert(data.error); return null; }
+    return data;
+  } catch { alert("ارتباط برقرار نشد. دوباره امتحان کن"); return null; }
 }
 
 // ---------- ابزار ساخت عنصر ----------
@@ -31,21 +32,28 @@ const PAGES = {
     add("div", `سلام ${userName}! از پایین صفحه یک بخش را انتخاب کن.`).className = "card";
   }},
 
-  exam: { title: "آزمون", show() {
-    let i = 0, score = 0;
-    const next = () => {
+  exam: { title: "آزمون", async show() {
+    const wait = add("p", "در حال دریافت سؤال‌ها...");
+    const data = await api("questions");
+    if (!wait.isConnected) return;
+    wait.remove();
+    if (!data) return;
+    const answers = [];
+    const next = async () => {
       page.innerHTML = "";
-      if (i === QUESTIONS.length) {
-        save("exams", { score, total: QUESTIONS.length });
-        add("div", `نمره‌ی تو: ${score} از ${QUESTIONS.length}`).className = "card";
+      const item = data.questions[answers.length];
+      if (!item) {
+        const box = add("div", "در حال تصحیح...");
+        box.className = "card";
+        const r = await api("submit", { answers });
+        box.textContent = r ? `نمره‌ی تو: ${r.score} از ${r.total}` : "نمره ثبت نشد";
         return;
       }
-      const item = QUESTIONS[i];
       add("div", item.q).className = "card";
       item.options.forEach((option, n) => {
         const b = add("button", option);
         b.className = "option";
-        b.onclick = () => { if (n === item.answer) score++; i++; next(); };
+        b.onclick = () => { answers.push(n + 1); next(); };
       });
     };
     next();
@@ -56,21 +64,24 @@ const PAGES = {
     const input = add("input", "");
     input.type = "number";
     input.placeholder = "امروز چند دقیقه خواندی؟";
-    add("button", "ثبت").onclick = () => {
-      const minutes = Number(input.value);
-      if (minutes > 0 && minutes <= 1440) { save("study", { minutes }); open("report"); }
-      else alert("عددی بین ۱ تا ۱۴۴۰ وارد کن");
+    const button = add("button", "ثبت");
+    button.onclick = async () => {
+      button.disabled = true;
+      if (await api("study", { minutes: Number(input.value) })) open("report");
+      else button.disabled = false;
     };
   }},
 
-  report: { title: "گزارش", show() {
-    add("h2", "گزارش من");
-    const lines = [
-      ...load("study").map(s => `${s.date}: ${s.minutes} دقیقه مطالعه`),
-      ...load("exams").map(e => `${e.date}: آزمون ${e.score} از ${e.total}`),
-    ];
-    if (!lines.length) add("p", "هنوز چیزی ثبت نشده. از بخش مطالعه یا آزمون شروع کن.");
-    lines.forEach(t => add("div", t).className = "card");
+  report: { title: "گزارش", async show() {
+    const title = add("h2", "گزارش من");
+    const data = await api("report");
+    if (!data || !title.isConnected) return;
+    if (!data.rows.length) add("p", "هنوز چیزی ثبت نشده.");
+    data.rows.reverse().forEach(r => {
+      const date = new Date(r.date).toLocaleDateString("fa-IR");
+      const text = r.type === "آزمون" ? `آزمون ${r.value} از ${r.total}` : `${r.value} دقیقه مطالعه`;
+      add("div", `${date}: ${text}`).className = "card";
+    });
   }},
 };
 
