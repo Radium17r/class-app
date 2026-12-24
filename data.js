@@ -1,8 +1,2 @@
-// فقط این فایل را برای تغییر نام کلاس و سؤال‌ها ویرایش کنید
-const CLASS_NAME = "کلاس من";
-
-// answer = شماره‌ی گزینه‌ی درست، از صفر (0 یعنی گزینه‌ی اول)
-const QUESTIONS = [
-  { q: "حاصل ۷ × ۸ چند است؟", options: ["۵۴", "۵۶", "۶۴"], answer: 1 },
-  { q: "پایتخت ایران کدام است؟", options: ["تهران", "شیراز", "تبریز"], answer: 0 },
-];
+const CLASS_NAME = "رادیوم";
+const API_URL = "https://script.google.com/macros/s/AKfycbyUww7LAz1IYiiV-7GQMr-X4IvJ9WI_GMUHcluIJ3A-yJVB1vBfE6vVhqR1s_ojwq53/exec";
