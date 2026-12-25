@@ -79,13 +79,23 @@ const PAGES = {
     const s = await api("stats");
     if (!s || !box.isConnected) return;
     const today = s.week[6].minutes;
+    if (s.left > 0) add("div", `⏳ ${fa(s.left)} روز تا کنکور`, "card score");
+    if (s.streak) add("div", `🔥 ${fa(s.streak)} روز پشت‌سرهم ${s.streak >= 30 ? "🏆" : s.streak >= 10 ? "🥇" : s.streak >= 3 ? "⭐" : ""}`, "card");
     box.textContent = `مطالعه‌ی امروز: ${fa(today)} از ${fa(me.user.goal)} دقیقه`;
     add("i", "", "", add("div", "", "bar", box)).style.width = Math.min(100, today / me.user.goal * 100) + "%";
     tile("exam", "آزمون‌ها", "خودت را محک بزن", () => open("exams"));
     tile("book", "مطالعه", "امروز چقدر خواندی؟", () => open("study"));
     tile("user", "پروفایل", "مشخصات و اشتراک", () => open("profile"));
     if (me.counsellor) tile("user", "پنل مشاور", "شاگردها و آزمون‌سازی", panel);
-    empty("book", "پرسش و پاسخ و برنامه‌ی مطالعاتی به‌زودی");
+    tile("user", "پرسش از مشاور", "پرمیوم ✨", () => board("ask", "پرسش و پاسخ"));
+    tile("book", "برنامه‌ی من", "کارهای پیشنهادی مشاور", () => board("plan", "برنامه‌ی مطالعاتی"));
+    tile("user", "اطلاعیه‌ها", "پیام‌های مشاور", () => board("news", "اطلاعیه‌ها"));
+    tile("book", "جزوه و فایل", "منابع تو", () => board("file", "جزوه و فایل"));
+    tile("exam", "رزرو مشاوره", "وقت‌های خالی", () => board("slot", "رزرو جلسه"));
+    tile("user", "خواب و حال امروز", "اختیاری، فقط تو و مشاورت", () => board("mood", "خواب و حال"));
+    tile("book", "گزارش پیشرفت", "درصدها و نقشه‌ی ضعف", () => report());
+    button("دعوت دوست (یک هفته پرمیوم)", () => invite("r"), "ghost");
+    tile("exam", "مرور غلط‌ها", "بعد از پایان مهلت آزمون", () => review(null));
   }},
   exams: { title: "آزمون‌ها", async show() {
     const title = add("h2", "آزمون‌ها");
@@ -95,7 +105,7 @@ const PAGES = {
     data.exams.forEach(x => {
       const card = add("div", "", "card");
       icon("exam", card); add("b", x.title, "", card);
-      add("p", x.score ? `نمره: ${x.score}` : x.closed ? "مهلت تمام شده" : `${fa(x.minutes)} دقیقه، فقط یک بار`, "", card);
+      add("p", x.score ? `نمره: ${x.score}، رتبه: ${fa(x.rank)} ✨` : x.closed ? "مهلت تمام شده" : `${fa(x.minutes)} دقیقه، فقط یک بار`, "", card);
       if (!x.score && !x.closed) button("شروع آزمون", async () => {
         const d = await api("start", { code: x.code });
         if (d && title.isConnected) runExam(x.code, d);
@@ -108,8 +118,17 @@ const PAGES = {
     const subject = field("درس");
     const minutes = field("چند دقیقه؟");
     minutes.type = "number";
+    const tests = field("چند تست زدی؟");
+    tests.type = "number";
+    let began = 0;
+    try { began = Number(localStorage.getItem("timer")); } catch {}
+    const watch = button(began ? "پایان تایمر" : "شروع تایمر", () => {
+      if (!began) { began = Date.now(); watch.textContent = "پایان تایمر"; }
+      else { minutes.value = Math.max(1, Math.round((Date.now() - began) / 60000)); began = 0; watch.textContent = "شروع تایمر"; }
+      try { localStorage.setItem("timer", began); } catch {}
+    }, "ghost");
     button("ثبت", async () => {
-      if (await api("study", { subject: subject.value.trim(), minutes: minutes.value })) open("study");
+      if (await api("study", { subject: subject.value.trim(), minutes: minutes.value, tests: tests.value })) open("study");
     });
     const s = await api("stats");
     if (!s || !title.isConnected) return;
@@ -133,8 +152,14 @@ const PAGES = {
       add("p", `ماهی ${fa(me.price)} تومان، کارت‌به‌کارت به: ${me.card}`, "", card);
       const track = add("input", "", "", card);
       track.placeholder = "شماره پیگیری واریز";
+      const coupon = add("input", "", "", card);
+      coupon.placeholder = "کد تخفیف (اگر داری). اول کد را وارد کن";
+      button("دیدن مبلغ و ثبت کد", async () => {
+        const r = await api("coupon", { coupon: coupon.value.trim() });
+        if (r) alert(`مبلغ با تخفیف: ${fa(r.price)} تومان`);
+      }, "ghost", card);
       button("ثبت پرداخت", async () => {
-        if (await api("pay", { track: track.value.trim() })) { track.value = ""; alert("ثبت شد. بعد از تأیید فعال می‌شود"); }
+        if (await api("pay", { track: track.value.trim(), coupon: coupon.value.trim() })) { track.value = ""; alert("ثبت شد. بعد از تأیید فعال می‌شود"); }
       }, "", card);
     }
     profileForm(me.user);
@@ -145,13 +170,22 @@ async function panel() {
   page.innerHTML = "";
   const title = add("h2", "پنل مشاور");
   button("ساخت آزمون", newExam);
+  if (me.senior) button("مدیریت", () => admin(), "ghost");
   const d = await api("panel");
   if (!d || !title.isConnected) return;
   if (!d.students.length) empty("user", "هنوز شاگردی به شما وصل نشده");
+  button("لینک دعوت شاگرد", () => invite("c"), "ghost");
+  button("سؤال‌های شاگردها", () => board("ask", "سؤال‌ها"), "ghost");
+  button("خواب و حال شاگردها", () => board("mood", "خواب و حال"), "ghost");
+  button("وقت‌های مشاوره", () => board("slot", "وقت‌ها"), "ghost");
+  button("اطلاعیه به همه‌ی شاگردهایم", () => board("news", "اطلاعیه‌ی گروهی", "گروه:" + me.id), "ghost");
   d.students.forEach(s => {
     const card = add("details", "", "card");
     add("summary", `${s.name} (${s.grade})`, "", card);
     add("p", s.phone, "", card);
+    button("گزارش پیشرفت", () => report(s.id), "", card);
+    [["plan", "برنامه"], ["file", "جزوه (لینک)"], ["news", "پیام و بازخورد"], ["note", "یادداشت خصوصی"]].forEach(([k, t]) =>
+      button(t, () => board(k, `${t}: ${s.name}`, s.id), "ghost", card));
     if (!s.results.length) add("p", "هنوز آزمونی نزده", "", card);
     s.results.forEach(r => add("p", `${r.title}: ${r.percent === "" ? "-" : fa(r.percent) + "٪"}`, "", card));
   });
@@ -162,35 +196,151 @@ function newExam() {
   const title = field("عنوان"), minutes = field("زمان (دقیقه)", 10);
   const negative = field("نمره منفی", "", ["ندارد", "دارد"]);
   const show = field("نمایش", "", ["فقط شاگردهای من", "فهرست عمومی"]);
+  const file = field("فایل PDF (اختیاری، زیر ۱۰ مگابایت)");
+  file.type = "file"; file.accept = "application/pdf";
+  const answerKey = field("کلید PDF، مثلاً 1423 (یک عدد برای هر سؤال)");
+  add("p", "اگر PDF می‌گذاری، کادرهای سؤال پایین را خالی بگذار.");
   const list = add("div"), inputs = [];
   const more = () => {
     const card = add("div", "", "card", list);
     const make = text => { const i = add("input", "", "", card); i.placeholder = text; return i; };
-    const q = make("متن سؤال"), options = [1, 2, 3, 4].map(n => make(`گزینه ${fa(n)}`));
+    const q = make("متن سؤال"), topic = make("مبحث (مثلاً مشتق)");
+    const img = make("عکس"); img.type = "file"; img.accept = "image/*"; options = [1, 2, 3, 4].map(n => make(`گزینه ${fa(n)}`));
     const right = add("select", "", "", card);
     [1, 2, 3, 4].forEach(n => add("option", `گزینه‌ی درست: ${fa(n)}`, "", right).value = n);
-    inputs.push({ q, options, right });
+    inputs.push({ q, topic, img, options, right });
   };
   more();
   button("+ سؤال بعدی", more, "ghost");
+  add("h2", "یا از بانک سؤال");
+  const bankTopic = field("مبحث (خالی = استفاده نشود)"), bankCount = field("تعداد سؤال", 10);
   button("ثبت آزمون", async () => {
     const questions = inputs.filter(x => x.q.value.trim())
-      .map(x => ({ q: x.q.value, options: x.options.map(o => o.value), right: x.right.value }));
+      .map(x => ({ q: x.q.value, topic: x.topic.value, file: x.img.files[0], options: x.options.map(o => o.value), right: x.right.value }));
     const exam = { title: title.value.trim(), minutes: Number(minutes.value), negative: negative.value === "دارد",
       open: show.value === "فهرست عمومی", questions };
+    const read = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.readAsDataURL(f); });
+    for (const q of exam.questions) {
+      if (q.file?.size > 2e6) return alert("هر عکس باید زیر ۲ مگابایت باشد");
+      if (q.file) q.img = await read(q.file);
+      delete q.file;
+    }
+    const f = file.files[0];
+    if (f) {
+      if (f.size > 1e7) return alert("فایل بزرگ‌تر از ۱۰ مگابایت است");
+      exam.pdf = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.readAsDataURL(f); });
+      exam.key = answerKey.value.trim(); exam.questions = [];
+    }
+    if (bankTopic.value.trim() && !exam.pdf)
+      exam.bank = { topic: bankTopic.value.trim(), count: Number(bankCount.value) || 10 };
     if (await api("create", { exam })) { alert("آزمون ساخته شد ✨"); panel(); }
   });
 }
 
-async function review(code) {
-  const d = await api("review", { code });
+async function admin(action = "admin", extra = {}) {
+  const d = await api(action, extra);
   if (!d) return;
   page.innerHTML = "";
+  add("h2", "مدیریت");
+  const cid = field("شناسه‌ی مشاور جدید"), name = field("نام مشاور");
+  button("افزودن مشاور", () => admin("addc", { cid: cid.value.trim(), name: name.value.trim() }));
+  add("h2", "پرداخت‌ها");
+  if (!d.payments.length) empty("user", "پرداخت تأییدنشده‌ای نیست");
+  d.payments.forEach(p => button(`تأیید ${p.name}، پیگیری ${p.track}`, () => admin("approve", { row: p.row })));
+  add("h2", "عملکرد مشاورها");
+  d.counsellors.forEach(c => add("div", `${c.name}: ${fa(c.students)} شاگرد، ${fa(c.answered)} پاسخ، ${fa(c.waiting)} در انتظار`, "card"));
+  add("h2", "دانش‌آموزها");
+  d.students.forEach(s => {
+    const card = add("div", "", "card");
+    add("b", s.name, "", card);
+    const pick = add("select", "", "", card);
+    add("option", "بدون مشاور", "", pick).value = "";
+    d.counsellors.forEach(c => add("option", c.name, "", pick).value = c.id);
+    pick.value = s.cid;
+    pick.onchange = () => admin("assign", { student: s.id, counsellor: pick.value });
+    button(s.mine ? "لغو پرمیوم رایگان" : "پرمیوم رایگان (شاگرد مشاوره)",
+      () => admin("premium", { student: s.id, on: !s.mine }), "ghost", card);
+  });
+}
+
+// یک صفحه‌ی مشترک برای پیام‌ها، برنامه، جزوه و وقت‌ها
+async function board(kind, title, to = "") {
+  page.innerHTML = "";
+  add("h2", title);
+  const boss = me.counsellor;
+  const reload = () => board(kind, title, to);
+  const canPost = kind === "ask" || kind === "mood" ? !to : boss && (to || kind === "slot");
+  if (canPost) {
+    const input = add("textarea");
+    input.placeholder = { slot: "مثلاً شنبه ساعت ۱۷", mood: "چند ساعت خوابیدی؟ حالت چطور است؟", file: "عنوان و لینک فایل" }[kind] || "بنویس...";
+    button("ثبت", async () => { if (await api("post", { kind, to, text: input.value.trim() })) reload(); });
+  }
+  const d = await api("items", { kind, to });
+  if (!d) return;
+  if (!d.items.length) empty(kind === "plan" || kind === "file" ? "book" : "user", "هنوز چیزی اینجا نیست");
   d.items.forEach(x => {
     const card = add("div", "", "card");
+    add("small", `${x.name} ${date(x.time)}`, "", card);
+    add("p", x.text, "", card);
+    const link = x.text.match(/https:\/\/\S+/);
+    if (link) button("باز کردن لینک", () => tg.openLink(link[0]), "ghost", card);
+    if (x.reply) add("b", x.reply, "", card);
+    const act = reply => async () => { if (await api("act", { key: x.key, reply })) reload(); };
+    if (kind === "plan") x.done ? add("p", "✅ انجام شد", "", card) : !boss && button("انجام دادم", act(), "", card);
+    if (kind === "slot" && !boss && !x.reply) button("رزرو", act(), "", card);
+    if (kind === "ask" && boss && !x.reply) {
+      const answer = add("textarea", "", "", card);
+      button("ارسال پاسخ", () => act(answer.value.trim())(), "", card);
+    }
+  });
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); alert("کپی شد"); }
+  catch { add("textarea").value = text; alert("متن را از کادر پایین صفحه کپی کن"); }
+}
+function invite(type) {
+  // APP_LINK را در data.js بگذارید
+  if (typeof APP_LINK === "undefined") return alert("لینک مینی‌اپ هنوز تنظیم نشده");
+  return copy(`${APP_LINK}?startapp=${type}${me.id}`);
+}
+async function report(student) {
+  const d = await api("report", { student });
+  if (!d) return;
+  page.innerHTML = "";
+  add("h2", `گزارش ${d.name}`);
+  const lines = [`گزارش ${d.name}، ${date(Date.now())}`];
+  const section = (title, list, unit, percent) => {
+    add("h2", title); lines.push("", title);
+    if (!list.length) empty("book", "هنوز داده‌ای نیست");
+    list.forEach(([k, v]) => {
+      const text = `${k}: ${fa(v)}${unit}`;
+      lines.push(text);
+      const card = add("div", text, "card");
+      if (percent) add("i", "", "", add("div", "", "bar", card)).style.width = Math.max(0, v) + "%";
+    });
+  };
+  section("درصد آزمون‌ها", d.exams, "٪", true);
+  section("نقشه‌ی ضعف (ضعیف‌ترین بالا)", d.topics, "٪", true);
+  section("مطالعه‌ی هفته", d.subjects, " دقیقه");
+  section("علت غلط‌ها", d.why, " بار");
+  button("کپی گزارش برای ارسال", () => copy(lines.join("\n")));
+}
+
+async function review(code) {
+  const d = await api(code ? "review" : "wrong", { code });
+  if (!d) return;
+  page.innerHTML = "";
+  if (!d.items.length) empty("exam", "غلطی برای مرور نیست");
+  d.items.forEach(x => {
+    const card = add("div", "", "card");
+    if (x.due) add("small", "⏰ وقت مرور امروز", "", card);
     add("b", x.q, "", card);
     add("p", `جواب تو: ${x.yours}`, "", card);
     add("p", `جواب درست: ${x.right}`, "", card);
+    if (!code) ["بلد نبودم", "بی‌دقتی", "کمبود وقت"].forEach(w => button(w, async () => {
+      if (await api("post", { kind: "why", text: `${w}: ${x.q}` })) alert("ثبت شد");
+    }, "ghost", card));
   });
 }
 
@@ -205,6 +355,7 @@ function runExam(code, data) {
   const finish = async () => {
     if (done) return;
     done = true;
+    page.classList.remove("split");
     clearInterval(timerId);
     body.innerHTML = "";
     const box = add("div", "در حال تصحیح...", "card score", body);
@@ -219,6 +370,7 @@ function runExam(code, data) {
     body.innerHTML = "";
     add("p", `سؤال ${fa(n + 1)} از ${fa(data.questions.length)}`, "", body);
     add("div", item.q, "card question", body);
+    if (item.img) add("img", "", "photo", body).src = `https://drive.google.com/thumbnail?id=${item.img}&sz=w1000`;
     item.options.forEach((o, k) => button(o, () => { answers[item.i] = k + 1; n++; next(); }, "ghost", body));
   };
   const tick = () => {
@@ -227,11 +379,42 @@ function runExam(code, data) {
     if (!left) finish();
   };
   timerId = setInterval(tick, 500);
-  next(); tick();
+  const sheet = () => {
+    page.classList.add("split");
+    const key = "a_" + code;
+    try { Object.assign(answers, JSON.parse(localStorage.getItem(key))); } catch {}
+    const view = add("iframe", "", "pdf", body);
+    view.src = `https://drive.google.com/file/d/${data.pdf}/preview`;
+    const handle = add("div", "⇅ بکش", "handle", body);
+    handle.onpointerdown = e => handle.setPointerCapture(e.pointerId);
+    handle.onpointermove = e => {
+      if (e.buttons) view.style.height = Math.max(80, e.clientY - view.getBoundingClientRect().top) + "px";
+    };
+    const list = add("div", "", "answers", body);
+    data.questions.forEach((item, k) => {
+      const row = add("div", "", "row", list);
+      add("b", fa(k + 1), "", row);
+      const dots = [1, 2, 3, 4].map(v => {
+        const dot = add("button", fa(v), answers[item.i] === v ? "dot on" : "dot", row);
+        dot.onclick = () => {
+          if (answers[item.i] === v) delete answers[item.i]; else answers[item.i] = v;
+          dots.forEach((d, j) => d.classList.toggle("on", answers[item.i] === j + 1));
+          try { localStorage.setItem(key, JSON.stringify(answers)); } catch {}
+        };
+        return dot;
+      });
+    });
+    button("ثبت نهایی", () => {
+      const blank = data.questions.length - Object.keys(answers).length;
+      if (confirm(`${fa(blank)} سؤال بی‌جواب است. ثبت شود؟`)) return finish();
+    }, "", list);
+  };
+  data.pdf ? sheet() : next(); tick();
 }
 
 function open(name) {
   clearInterval(timerId);
+  page.classList.remove("split");
   page.innerHTML = "";
   [...nav.children].forEach(b => b.classList.toggle("active", b.dataset.page === name));
   PAGES[name].show();
