@@ -253,4 +253,3 @@ async function boot() {
   open("home");
 }
 boot();
-const APP_LINK = "https://t.me/Radium_1bot/app";
