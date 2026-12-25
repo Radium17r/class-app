@@ -50,3 +50,34 @@ button.tile { display: flex; align-items: center; gap: 14px; text-align: right; 
 .empty { text-align: center; }
 nav button { box-shadow: none; margin: 0; }
 summary { font-weight: 700; }
+
+main.split { padding: 8px; }
+.pdf { width: 100%; height: 45vh; border: 2px solid var(--navy); border-radius: 12px; }
+.handle { touch-action: none; text-align: center; background: var(--navy); color: var(--gold); border-radius: 8px; cursor: ns-resize; }
+.answers { height: 34vh; overflow-y: auto; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; }
+button.dot { width: 42px; height: 42px; padding: 0; border-radius: 50%; background: var(--card); color: var(--text); border: 2px solid var(--navy); box-shadow: none; margin: 0; }
+button.dot.on { background: var(--navy); color: var(--gold); border-color: var(--gold); }
+textarea { width: 100%; min-height: 80px; padding: 12px; font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.photo { max-width: 100%; border-radius: 12px; }
+
+/* ظاهر جدید: تخت، سفید و آبی */
+:root { --navy: #13003D; --blue: #2457E6; --bg: #FAFAF7; --card: #FFFFFF; --text: #13003D; --line: #E7E7EF; }
+:root[data-theme="dark"] { --bg: #0E0B17; --card: #19142A; --text: #EEECF5; --line: #322A4A; --blue: #6C8CFF; }
+.card, :root[data-theme="dark"] .card { border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 4px 18px #13003d0d; }
+.hero { background: var(--navy); color: #fff; }
+button, button:active { background: var(--blue); color: #fff; border: 0; border-radius: 14px; box-shadow: none; transform: none; }
+button.ghost { background: var(--card); color: var(--blue); border: 1px solid var(--line); box-shadow: none; }
+button.tile { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 4px 18px #13003d0d; }
+.icon { background: #2457e61a; }
+.icon svg { stroke: var(--blue); }
+input, select, textarea { border-radius: 14px; }
+nav button, nav button:active { background: none; color: var(--text); border-radius: 0; }
+nav button.active { color: var(--blue); border-top: 3px solid var(--blue); }
+button.dot { background: var(--card); color: var(--text); border: 2px solid var(--line); border-radius: 50%; }
+button.dot.on { background: var(--blue); color: #fff; }
+.cells { display: flex; gap: 6px; }
+.cells input:first-child { flex: 2; }
+.cells input { flex: 1; min-width: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td { border-bottom: 1px solid var(--line); padding: 6px; }

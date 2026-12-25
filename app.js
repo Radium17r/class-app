@@ -56,17 +56,33 @@ function brand() {
   const h = add("div", "", "brand");
   add("small", "آکادمی مشاوره", "", h); add("strong", "رادیوم", "", h);
 }
+// تبدیل تاریخ شمسی (1405/10/20) به زمان
+const latin = t => t.replace(/[۰-۹]/g, c => "۰۱۲۳۴۵۶۷۸۹".indexOf(c));
+const shamsi = t => new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric", month: "2-digit", day: "2-digit" })
+  .formatToParts(t).reduce((o, p) => ({ ...o, [p.type]: p.value }), {});
+function fromShamsi(text) {
+  const [y, m, d] = latin(text).split("/").map(Number);
+  for (let i = -60; i < 800; i++) {
+    const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() + i);
+    const p = shamsi(t);
+    if (+p.year === y && +p.month === m && +p.day === d) { t.setHours(0); return t.getTime(); }
+  }
+  return 0;
+}
+const toShamsi = t => { if (!t) return ""; const p = shamsi(t); return `${p.year}/${p.month}/${p.day}`; };
 const fa = n => Number(n).toLocaleString("fa-IR");
 const date = t => new Date(t).toLocaleDateString("fa-IR");
 
 function profileForm(user = {}) {
-  const name = field("نام و نام خانوادگی", user.name);
+  const first = field("نام", user.first);
+  const last = field("نام خانوادگی", user.first ? user.name.slice(user.first.length).trim() : "");
   const grade = field("پایه", user.grade, ["هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم", "پشت کنکور", "دانشجو"]);
   const major = field("رشته", user.field, ["عمومی", "ریاضی", "تجربی", "انسانی", "هنر", "زبان", "فنی‌وحرفه‌ای"]);
   const phone = field("شماره موبایل", user.phone);
   const goal = field("هدف مطالعه‌ی روزانه (دقیقه)", user.goal || 120);
   button(user.name ? "ذخیره‌ی تغییرات" : "ثبت‌نام", async () => {
-    const profile = { name: name.value.trim(), grade: grade.value, field: major.value, phone: phone.value, goal: goal.value };
+    if (!first.value.trim() || !last.value.trim()) return alert("نام و نام خانوادگی را وارد کن");
+    const profile = { first: first.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`, grade: grade.value, field: major.value, phone: phone.value, goal: goal.value };
     if (await api("register", { profile })) await boot();
   });
 }
@@ -83,7 +99,7 @@ function coachForm(action, p = {}) {
 const PAGES = {
   home: { title: "خانه", async show() {
     add("div", "رادیوم", "logo");
-    add("div", `سلام ${me.user.name} ✨`, "card hero");
+    add("div", `سلام ${me.user.first || me.user.name} 👋`, "card hero");
     if (me.coach) add("div", `مشاور تو: ${me.coach.name} ${me.coach.spec}\n${me.coach.bio}`, "card").style.whiteSpace = "pre-line";
     const box = add("div", "در حال دریافت...", "card");
     const s = await api("stats");
@@ -190,26 +206,80 @@ async function studentList(pick) {
     pick(st, card);
   });
 }
+// برنامه‌ی هفتگی جدولی: هر خط = روز|درس|ساعت|تست
 function newWeek(st) {
   page.innerHTML = "";
   add("h2", `برنامه‌ی هفتگی ${st.name}`);
-  const inputs = DAYS.map(day => {
-    add("label", day);
-    const t = add("textarea");
-    t.maxLength = 130;
-    return t;
+  const rows = [], boxes = DAYS.map(day => {
+    const card = add("div", "", "card");
+    add("b", day, "", card);
+    const list = add("div", "", "", card);
+    const addRow = (values = []) => {
+      const line = add("div", "", "cells", list);
+      const inputs = ["درس", "ساعت", "تست"].map((hint, i) => {
+        const el = add("input", "", "", line);
+        el.placeholder = hint; el.value = values[i] || ""; el.maxLength = 40;
+        return el;
+      });
+      rows.push({ day, inputs });
+    };
+    button("+ درس", () => addRow(), "ghost", card);
+    return addRow;
   });
+  button("کپی از برنامه‌ی قبلی", async () => {
+    const d = await api("items", { kind: "week", to: st.id });
+    if (!d?.items.length) return alert("برنامه‌ی قبلی نیست");
+    d.items[0].text.split("\n").forEach(line => {
+      const [day, ...values] = line.split("|");
+      const i = DAYS.indexOf(day);
+      if (i >= 0) boxes[i](values);
+    });
+  }, "ghost");
   button("ارسال برنامه", async () => {
-    const text = DAYS.map((day, i) => inputs[i].value.trim() && `${day}: ${inputs[i].value.trim()}`).filter(Boolean).join("\n");
-    if (await api("post", { kind: "week", to: st.id, text })) { alert("برنامه ارسال شد ✨"); open("cweek"); }
+    const text = rows.filter(r => r.inputs[0].value.trim())
+      .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day))
+      .map(r => [r.day, ...r.inputs.map(i => i.value.replaceAll("|", " ").trim())].join("|")).join("\n");
+    if (await api("post", { kind: "week", to: st.id, text })) { alert("برنامه ارسال شد"); open("cweek"); }
   });
 }
-let section = "all";
-const manage = name => { section = name; page.innerHTML = ""; admin(); };
+function weekTable(text, card) {
+  const table = add("table", "", "", card);
+  ["روز|درس|ساعت|تست", ...text.split("\n")].forEach(line => {
+    const tr = add("tr", "", "", table);
+    line.split("|").forEach(c => add("td", c, "", tr));
+  });
+}
+async function myExams() {
+  const box = add("div");
+  const d = await api("myexams");
+  if (!d || !box.isConnected) return;
+  if (!d.exams.length) empty("exam", "هنوز آزمونی ساخته نشده", "ساخت اولین آزمون", newExam);
+  d.exams.forEach(x => button(`✏️ ${x.title}`, () => editExam(x.code), "ghost", box));
+}
+async function editExam(code) {
+  const x = await api("getexam", { code });
+  if (!x) return;
+  page.innerHTML = "";
+  add("h2", "ویرایش و پیش‌نمایش");
+  const title = field("عنوان", x.title), minutes = field("زمان (دقیقه)", x.minutes);
+  const due = field("مهلت شمسی", toShamsi(x.deadline)), key = field("کلید (یک عدد برای هر سؤال)", x.key);
+  button("ذخیره و محاسبه‌ی دوباره‌ی نمره‌ها", async () => {
+    const deadline = due.value.trim() ? fromShamsi(due.value.trim()) : 0;
+    if (due.value.trim() && !deadline) return alert("تاریخ مهلت درست نیست");
+    if (await api("update", { code, title: title.value, minutes: minutes.value, deadline, key: latin(key.value.trim()) })) alert("ذخیره شد");
+  });
+  button("کپی این آزمون", async () => { if (await api("copy", { code })) open("cexams"); }, "ghost");
+  x.questions.forEach((q, i) => {
+    const card = add("div", "", "card");
+    add("b", `${fa(i + 1)}. ${q.q}`, "", card);
+    q.options.forEach((o, k) => add("p", `${Number(x.key[i]) === k + 1 ? "✅" : "▫️"} ${o}`, "", card));
+  });
+}
+
 const COUNSELLOR_PAGES = {
   chome: { title: "خانه", async show() {
     add("div", "رادیوم", "logo");
-    add("div", `سلام ${me.cprofile.name} ✨`, "card hero");
+    add("div", `سلام ${me.user.first || me.cprofile.name.split(" ")[0]} 👋`, "card hero");
     const stats = add("div", "", "card");
     stats.hidden = true;
     if (me.senior) {
@@ -244,6 +314,7 @@ const COUNSELLOR_PAGES = {
   cexams: { title: "ساخت آزمون", show() {
     add("h2", "آزمون‌سازی");
     tile("exam", "ساخت آزمون جدید", "تستی، عکس‌دار، PDF یا از بانک", newExam);
+    myExams();
   }},
   cweek: { title: "برنامه هفتگی", show() {
     add("h2", "تنظیم برنامه‌ی هفتگی");
@@ -265,6 +336,7 @@ function newExam() {
   page.innerHTML = "";
   add("h2", "ساخت آزمون");
   const title = field("عنوان"), minutes = field("زمان (دقیقه)", 10);
+  const due = field("مهلت شمسی (اختیاری)، مثلاً 1405/10/20");
   const negative = field("نمره منفی", "", ["ندارد", "دارد"]);
   const show = field("نمایش", "", ["فقط شاگردهای من", "فهرست عمومی"]);
   const file = field("فایل PDF (اختیاری، زیر ۱۰ مگابایت)");
@@ -290,6 +362,7 @@ function newExam() {
       .map(x => ({ q: x.q.value, topic: x.topic.value, file: x.img.files[0], options: x.options.map(o => o.value), right: x.right.value }));
     const exam = { title: title.value.trim(), minutes: Number(minutes.value), negative: negative.value === "دارد",
       open: show.value === "فهرست عمومی", questions };
+    if (due.value.trim() && !(exam.deadline = fromShamsi(due.value.trim()))) return alert("تاریخ مهلت درست نیست");
     const read = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.readAsDataURL(f); });
     for (const q of exam.questions) {
       if (q.file?.size > 2e6) return alert("هر عکس باید زیر ۲ مگابایت باشد");
@@ -372,7 +445,8 @@ async function board(kind, title, to = "") {
   d.items.forEach(x => {
     const card = add("div", "", "card");
     add("small", `${x.name} ${date(x.time)}`, "", card);
-    add("p", x.text, "", card).style.whiteSpace = "pre-line";
+    if (kind === "week" && x.text.includes("|")) weekTable(x.text, card);
+    else add("p", x.text, "", card).style.whiteSpace = "pre-line";
     const link = x.text.match(/https:\/\/\S+/);
     if (link) button("باز کردن لینک", () => tg.openLink(link[0]), "ghost", card);
     if (x.reply) add("b", x.reply, "", card);
