@@ -204,7 +204,30 @@ function newWeek(st) {
     if (await api("post", { kind: "week", to: st.id, text })) { alert("برنامه ارسال شد ✨"); open("cweek"); }
   });
 }
+let section = "all";
+const manage = name => { section = name; page.innerHTML = ""; admin(); };
 const COUNSELLOR_PAGES = {
+  chome: { title: "خانه", async show() {
+    add("div", "رادیوم", "logo");
+    add("div", `سلام ${me.cprofile.name} ✨`, "card hero");
+    const stats = add("div", "", "card");
+    stats.hidden = true;
+    if (me.senior) {
+      tile("user", "مشاورها", "تأیید، حذف و نظارت", () => manage("c"));
+      tile("user", "همه‌ی شاگردها", "تعیین مشاور و پرمیوم", () => manage("s"));
+      tile("book", "پرداخت‌ها", "تأیید واریزها", () => manage("p"));
+    }
+    tile("user", me.senior ? "پرونده‌ی شاگردها" : "شاگردهای من", "آزمون‌ها و گزارش پیشرفت", () => open("panel"));
+    tile("exam", "ساخت آزمون", "تستی، PDF یا از بانک", () => open("cexams"));
+    tile("book", "برنامه‌ی هفتگی", "تنظیم برای هر شاگرد", () => open("cweek"));
+    tile("user", "پیام‌ها و جلسه‌ها", "سؤال‌ها، وقت‌ها و اطلاعیه", () => open("msgs"));
+    button("لینک دعوت شاگرد", () => invite("c"), "ghost");
+    if (!me.senior) return;
+    const d = await api("admin");
+    if (!d || !stats.isConnected) return;
+    stats.hidden = false;
+    stats.textContent = `${fa(d.counsellors.length)} مشاور، ${fa(d.students.length)} کاربر، ${fa(d.payments.length)} پرداخت منتظر تأیید`;
+  }},
   panel: { title: "شاگردها", show() {
     add("div", "رادیوم", "logo");
     add("h2", "پنل مشاور");
@@ -291,13 +314,18 @@ async function admin(action = "admin", extra = {}) {
   if (!d) return;
   page.innerHTML = "";
   add("h2", "مدیریت");
+  if (section === "all" || section === "c") {
   button("ساخت لینک دعوت مشاور (یک‌بارمصرف)", async () => {
     const r = await api("cinvite");
     if (r) await invite("m", r.token);
   });
+  }
+  if (section === "all" || section === "p") {
   add("h2", "پرداخت‌ها");
   if (!d.payments.length) empty("user", "پرداخت تأییدنشده‌ای نیست");
   d.payments.forEach(p => button(`تأیید ${p.name}، پیگیری ${p.track}`, () => admin("approve", { row: p.row })));
+  }
+  if (section === "all" || section === "c") {
   add("h2", "نظارت بر مشاورها");
   if (!d.counsellors.length) empty("user", "هنوز مشاوری ثبت نشده");
   d.counsellors.forEach(c => {
@@ -310,6 +338,8 @@ async function admin(action = "admin", extra = {}) {
     if (c.pending) button("تأیید مشاور", () => admin("approvec", { cid: c.id }), "", card);
     button("حذف مشاور", () => confirm(`${c.name} حذف شود؟`) && admin("removec", { cid: c.id }), "ghost", card);
   });
+  }
+  if (section === "all" || section === "s") {
   add("h2", "دانش‌آموزها");
   d.students.forEach(s => {
     const card = add("div", "", "card");
@@ -354,6 +384,7 @@ async function board(kind, title, to = "") {
       button("ارسال پاسخ", () => act(answer.value.trim())(), "", card);
     }
   });
+  }
 }
 
 async function copy(text) {
@@ -487,10 +518,11 @@ function buildNav() {
     button("کپی لینک دعوت شاگرد", () => invite("c"), "ghost");
     coachForm("cprofile", me.cprofile);
   }}};
-  if (me.senior) coachPages.boss = { title: "مدیر", show() { admin(); } };
+  if (me.senior) coachPages.boss = { title: "مدیر", show() { section = "all"; admin(); } };
   pages = me.counsellor ? coachPages : PAGES;
   nav.innerHTML = "";
-  Object.entries(pages).forEach(([name, p]) => {
+  const tabs = me.counsellor ? ["chome", "panel", "cexams", me.senior ? "boss" : "msgs", "profile"] : Object.keys(pages);
+  tabs.map(name => [name, pages[name]]).forEach(([name, p]) => {
     const b = add("button", p.title, "", nav);
     b.dataset.page = name;
     b.onclick = () => open(name);
@@ -511,6 +543,6 @@ async function boot() {
   me = d;
   nav.hidden = false;
   buildNav();
-  open(me.counsellor ? "panel" : "home");
+  open(me.counsellor ? "chome" : "home");
 }
 boot();
