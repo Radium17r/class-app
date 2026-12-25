@@ -71,10 +71,20 @@ function profileForm(user = {}) {
   });
 }
 
+function coachForm(action, p = {}) {
+  const name = field("نام و نام خانوادگی", p.name), phone = field("شماره موبایل", p.phone);
+  const spec = field("تخصص (اختیاری)", p.spec), bio = field("معرفی کوتاه (اختیاری)", p.bio);
+  button(action === "joinc" ? "ثبت درخواست" : "ذخیره", async () => {
+    const profile = { name: name.value.trim(), phone: phone.value.trim(), spec: spec.value, bio: bio.value };
+    if (await api(action, { profile })) await boot();
+  });
+}
+
 const PAGES = {
   home: { title: "خانه", async show() {
     add("div", "رادیوم", "logo");
     add("div", `سلام ${me.user.name} ✨`, "card hero");
+    if (me.coach) add("div", `مشاور تو: ${me.coach.name} ${me.coach.spec}\n${me.coach.bio}`, "card").style.whiteSpace = "pre-line";
     const box = add("div", "در حال دریافت...", "card");
     const s = await api("stats");
     if (!s || !box.isConnected) return;
@@ -199,7 +209,6 @@ const COUNSELLOR_PAGES = {
     add("div", "رادیوم", "logo");
     add("h2", "پنل مشاور");
     button("لینک دعوت شاگرد", () => invite("c"), "ghost");
-    if (me.senior) button("مدیریت", () => admin(), "ghost");
     studentList((st, card) => {
       add("p", st.phone, "", card);
       if (!st.results.length) add("p", "هنوز آزمونی نزده", "", card);
@@ -277,24 +286,37 @@ function newExam() {
 }
 
 async function admin(action = "admin", extra = {}) {
-  const d = await api(action, extra);
+  let d = await api(action, extra);
+  if (d && !d.counsellors) d = await api("admin");
   if (!d) return;
   page.innerHTML = "";
   add("h2", "مدیریت");
-  const cid = field("شناسه‌ی مشاور جدید"), name = field("نام مشاور");
-  button("افزودن مشاور", () => admin("addc", { cid: cid.value.trim(), name: name.value.trim() }));
+  button("ساخت لینک دعوت مشاور (یک‌بارمصرف)", async () => {
+    const r = await api("cinvite");
+    if (r) await invite("m", r.token);
+  });
   add("h2", "پرداخت‌ها");
   if (!d.payments.length) empty("user", "پرداخت تأییدنشده‌ای نیست");
   d.payments.forEach(p => button(`تأیید ${p.name}، پیگیری ${p.track}`, () => admin("approve", { row: p.row })));
-  add("h2", "عملکرد مشاورها");
-  d.counsellors.forEach(c => add("div", `${c.name}: ${fa(c.students)} شاگرد، ${fa(c.answered)} پاسخ، ${fa(c.waiting)} در انتظار`, "card"));
+  add("h2", "نظارت بر مشاورها");
+  if (!d.counsellors.length) empty("user", "هنوز مشاوری ثبت نشده");
+  d.counsellors.forEach(c => {
+    const card = add("details", "", "card");
+    add("summary", c.pending ? `⏳ ${c.name} (در انتظار تأیید)` : c.name, "", card);
+    add("p", `${c.spec} ${c.phone}`, "", card);
+    add("p", `${fa(c.students)} شاگرد، ${fa(c.answered)} پاسخ، ${fa(c.waiting)} سؤال بی‌پاسخ`, "", card);
+    d.students.filter(st => st.cid === c.id).forEach(st => button(`گزارش ${st.name}`, () => report(st.id), "ghost", card));
+    if (c.id === me.id) return;
+    if (c.pending) button("تأیید مشاور", () => admin("approvec", { cid: c.id }), "", card);
+    button("حذف مشاور", () => confirm(`${c.name} حذف شود؟`) && admin("removec", { cid: c.id }), "ghost", card);
+  });
   add("h2", "دانش‌آموزها");
   d.students.forEach(s => {
     const card = add("div", "", "card");
     add("b", s.name, "", card);
     const pick = add("select", "", "", card);
     add("option", "بدون مشاور", "", pick).value = "";
-    d.counsellors.forEach(c => add("option", c.name, "", pick).value = c.id);
+    d.counsellors.filter(c => !c.pending).forEach(c => add("option", c.name, "", pick).value = c.id);
     pick.value = s.cid;
     pick.onchange = () => admin("assign", { student: s.id, counsellor: pick.value });
     button(s.mine ? "لغو پرمیوم رایگان" : "پرمیوم رایگان (شاگرد مشاوره)",
@@ -338,10 +360,10 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); alert("کپی شد"); }
   catch { add("textarea").value = text; alert("متن را از کادر پایین صفحه کپی کن"); }
 }
-function invite(type) {
+function invite(type, value) {
   // APP_LINK را در data.js بگذارید
   if (typeof APP_LINK === "undefined") return alert("لینک مینی‌اپ هنوز تنظیم نشده");
-  return copy(`${APP_LINK}?startapp=${type}${me.id}`);
+  return copy(`${APP_LINK}?startapp=${type}${value || me.id}`);
 }
 async function report(student) {
   const d = await api("report", { student });
@@ -460,7 +482,13 @@ function open(name) {
   pages[name].show();
 }
 function buildNav() {
-  pages = me.counsellor ? { ...COUNSELLOR_PAGES, profile: PAGES.profile } : PAGES;
+  const coachPages = { ...COUNSELLOR_PAGES, profile: { title: "پروفایل", show() {
+    add("h2", "پروفایل مشاور");
+    button("کپی لینک دعوت شاگرد", () => invite("c"), "ghost");
+    coachForm("cprofile", me.cprofile);
+  }}};
+  if (me.senior) coachPages.boss = { title: "مدیر", show() { admin(); } };
+  pages = me.counsellor ? coachPages : PAGES;
   nav.innerHTML = "";
   Object.entries(pages).forEach(([name, p]) => {
     const b = add("button", p.title, "", nav);
@@ -474,6 +502,11 @@ async function boot() {
   brand();
   const d = await api("me");
   if (!d) return button("تلاش دوباره", boot);
+  if (d.pending) return add("div", "درخواستت ثبت شد. بعد از تأیید مدیر، پنل مشاور باز می‌شود.", "card");
+  if (!d.user && tg?.initDataUnsafe?.start_param?.startsWith("m")) {
+    add("h2", "ثبت‌نام مشاور");
+    return coachForm("joinc");
+  }
   if (!d.user) { add("p", `برای شروع ثبت‌نام کن. ماه اول پرمیوم رایگان است. شناسه‌ی تو: ${d.id}`); return profileForm(); }
   me = d;
   nav.hidden = false;
