@@ -32,6 +32,30 @@ function field(label, value = "", options) {
   if (value) el.value = value;
   return el;
 }
+const ICONS = {
+  exam: "M7 3h10v18H7zM10 8h4M10 12h4M10 16h2",
+  book: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v13",
+  user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0",
+};
+function icon(name, parent) {
+  const el = add("span", "", "icon", parent);
+  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONS[name]}"/></svg>`;
+}
+function tile(name, title, note, action) {
+  const b = button("", action, "tile");
+  icon(name, b);
+  const t = add("span", "", "", b);
+  add("b", title, "", t); add("small", note, "", t);
+}
+function empty(name, text, label, action) {
+  const card = add("div", "", "card empty");
+  icon(name, card); add("p", text, "", card);
+  if (label) button(label, action, "", card);
+}
+function brand() {
+  const h = add("div", "", "brand");
+  add("small", "آکادمی مشاوره", "", h); add("strong", "رادیوم", "", h);
+}
 const fa = n => Number(n).toLocaleString("fa-IR");
 const date = t => new Date(t).toLocaleDateString("fa-IR");
 
@@ -39,7 +63,7 @@ function profileForm(user = {}) {
   const name = field("نام و نام خانوادگی", user.name);
   const grade = field("پایه", user.grade, ["هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم", "پشت کنکور", "دانشجو"]);
   const major = field("رشته", user.field, ["عمومی", "ریاضی", "تجربی", "انسانی", "هنر", "زبان", "فنی‌وحرفه‌ای"]);
-  const phone = field("شماره تماس (اختیاری)", user.phone);
+  const phone = field("شماره موبایل", user.phone);
   const goal = field("هدف مطالعه‌ی روزانه (دقیقه)", user.goal || 120);
   button(user.name ? "ذخیره‌ی تغییرات" : "ثبت‌نام", async () => {
     const profile = { name: name.value.trim(), grade: grade.value, field: major.value, phone: phone.value, goal: goal.value };
@@ -49,24 +73,28 @@ function profileForm(user = {}) {
 
 const PAGES = {
   home: { title: "خانه", async show() {
-    add("div", `سلام ${me.user.name}`, "card hero");
+    add("div", "رادیوم", "logo");
+    add("div", `سلام ${me.user.name} ✨`, "card hero");
     const box = add("div", "در حال دریافت...", "card");
     const s = await api("stats");
     if (!s || !box.isConnected) return;
     const today = s.week[6].minutes;
     box.textContent = `مطالعه‌ی امروز: ${fa(today)} از ${fa(me.user.goal)} دقیقه`;
     add("i", "", "", add("div", "", "bar", box)).style.width = Math.min(100, today / me.user.goal * 100) + "%";
-    button("آزمون‌ها", () => open("exams"));
-    button("ثبت مطالعه", () => open("study"));
+    tile("exam", "آزمون‌ها", "خودت را محک بزن", () => open("exams"));
+    tile("book", "مطالعه", "امروز چقدر خواندی؟", () => open("study"));
+    tile("user", "پروفایل", "مشخصات و اشتراک", () => open("profile"));
+    if (me.counsellor) tile("user", "پنل مشاور", "شاگردها و آزمون‌سازی", panel);
+    empty("book", "پرسش و پاسخ و برنامه‌ی مطالعاتی به‌زودی");
   }},
   exams: { title: "آزمون‌ها", async show() {
     const title = add("h2", "آزمون‌ها");
     const data = await api("exams");
     if (!data || !title.isConnected) return;
-    if (!data.exams.length) add("p", "فعلاً آزمونی نداری.");
+    if (!data.exams.length) empty("exam", "آزمونی وجود ندارد");
     data.exams.forEach(x => {
       const card = add("div", "", "card");
-      add("b", x.title, "", card);
+      icon("exam", card); add("b", x.title, "", card);
       add("p", x.score ? `نمره: ${x.score}` : x.closed ? "مهلت تمام شده" : `${fa(x.minutes)} دقیقه، فقط یک بار`, "", card);
       if (!x.score && !x.closed) button("شروع آزمون", async () => {
         const d = await api("start", { code: x.code });
@@ -100,6 +128,7 @@ const PAGES = {
     const card = add("div", "", "card");
     add("b", "اشتراک پرمیوم", "", card);
     add("p", me.mine ? "فعال (شاگرد مشاوره)" : me.premium ? `فعال تا ${date(me.until)}` : "غیرفعال", "", card);
+    add("p", `شناسه‌ی تو: ${me.id}`, "", card);
     if (!me.mine) {
       add("p", `ماهی ${fa(me.price)} تومان، کارت‌به‌کارت به: ${me.card}`, "", card);
       const track = add("input", "", "", card);
@@ -111,6 +140,47 @@ const PAGES = {
     profileForm(me.user);
   }},
 };
+
+async function panel() {
+  page.innerHTML = "";
+  const title = add("h2", "پنل مشاور");
+  button("ساخت آزمون", newExam);
+  const d = await api("panel");
+  if (!d || !title.isConnected) return;
+  if (!d.students.length) empty("user", "هنوز شاگردی به شما وصل نشده");
+  d.students.forEach(s => {
+    const card = add("details", "", "card");
+    add("summary", `${s.name} (${s.grade})`, "", card);
+    add("p", s.phone, "", card);
+    if (!s.results.length) add("p", "هنوز آزمونی نزده", "", card);
+    s.results.forEach(r => add("p", `${r.title}: ${r.percent === "" ? "-" : fa(r.percent) + "٪"}`, "", card));
+  });
+}
+function newExam() {
+  page.innerHTML = "";
+  add("h2", "ساخت آزمون");
+  const title = field("عنوان"), minutes = field("زمان (دقیقه)", 10);
+  const negative = field("نمره منفی", "", ["ندارد", "دارد"]);
+  const show = field("نمایش", "", ["فقط شاگردهای من", "فهرست عمومی"]);
+  const list = add("div"), inputs = [];
+  const more = () => {
+    const card = add("div", "", "card", list);
+    const make = text => { const i = add("input", "", "", card); i.placeholder = text; return i; };
+    const q = make("متن سؤال"), options = [1, 2, 3, 4].map(n => make(`گزینه ${fa(n)}`));
+    const right = add("select", "", "", card);
+    [1, 2, 3, 4].forEach(n => add("option", `گزینه‌ی درست: ${fa(n)}`, "", right).value = n);
+    inputs.push({ q, options, right });
+  };
+  more();
+  button("+ سؤال بعدی", more, "ghost");
+  button("ثبت آزمون", async () => {
+    const questions = inputs.filter(x => x.q.value.trim())
+      .map(x => ({ q: x.q.value, options: x.options.map(o => o.value), right: x.right.value }));
+    const exam = { title: title.value.trim(), minutes: Number(minutes.value), negative: negative.value === "دارد",
+      open: show.value === "فهرست عمومی", questions };
+    if (await api("create", { exam })) { alert("آزمون ساخته شد ✨"); panel(); }
+  });
+}
 
 async function review(code) {
   const d = await api("review", { code });
@@ -140,7 +210,7 @@ function runExam(code, data) {
     const box = add("div", "در حال تصحیح...", "card score", body);
     const r = await api("submit", { code, answers });
     nav.hidden = false;
-    if (r) box.textContent = `نمره‌ی تو: ${fa(r.score)} از ${fa(r.total)}`;
+    if (r) box.textContent = `✨ ${fa(r.percent)}٪ ✨ درست: ${fa(r.score)} از ${fa(r.total)}`;
     else { box.textContent = "نمره ثبت نشد"; button("تلاش دوباره", () => { done = false; return finish(); }, "", body); }
   };
   const next = () => {
@@ -174,10 +244,10 @@ Object.entries(PAGES).forEach(([name, p]) => {
 async function boot() {
   page.innerHTML = "";
   nav.hidden = true;
-  add("div", "رادیوم", "card hero");
+  brand();
   const d = await api("me");
   if (!d) return button("تلاش دوباره", boot);
-  if (!d.user) { add("p", "برای شروع ثبت‌نام کن. ماه اول پرمیوم رایگان است."); return profileForm(); }
+  if (!d.user) { add("p", `برای شروع ثبت‌نام کن. ماه اول پرمیوم رایگان است. شناسه‌ی تو: ${d.id}`); return profileForm(); }
   me = d;
   nav.hidden = false;
   open("home");

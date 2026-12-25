@@ -1,7 +1,11 @@
-@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap');
+@font-face { font-family: Pinar; src: url("Pinar-Regular.ttf"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Pinar; src: url("Pinar-Medium.ttf"); font-weight: 500; font-display: swap; }
+@font-face { font-family: Pinar; src: url("Pinar-Bold.ttf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: Rokh; src: url("Rokh-Light.ttf"); font-weight: 300; font-display: swap; }
+@font-face { font-family: Rokh; src: url("Rokh-Black.ttf"); font-weight: 900; font-display: swap; }
 :root { --navy: #13003D; --gold: #F6B700; --bg: #F7F6FA; --card: #FEFDFF; --text: #13003D; --line: #E4E0EE; }
 :root[data-theme="dark"] { --bg: #0E0B17; --card: #19142A; --text: #EEECF5; --line: #322A4A; }
-* { box-sizing: border-box; font-family: Vazirmatn, Tahoma, sans-serif; }
+* { box-sizing: border-box; font-family: Pinar, Tahoma, sans-serif; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.9; }
 main { max-width: 520px; margin: auto; padding: 16px 16px 100px; }
 h2 { margin: 0 0 12px; font-size: 21px; }
@@ -25,3 +29,24 @@ nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; padding: 6px
 nav[hidden] { display: none; }
 nav button { margin: 0; background: none; border: 0; border-top: 3px solid transparent; border-radius: 0; color: var(--text); font-size: 13px; }
 nav button.active { border-top-color: var(--gold); }
+
+body { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 28px 28px; }
+.card { border: 2px solid var(--navy); border-bottom-width: 6px; border-radius: 18px; }
+:root[data-theme="dark"] .card { border-color: #4a3d7a; }
+.hero { font-weight: 700; border-bottom-color: var(--gold); }
+.brand { text-align: center; font-family: Rokh, Tahoma; padding: 16px; }
+.brand small { display: block; font: 300 18px Rokh, Tahoma; }
+.brand strong { font: 900 58px/1.4 Rokh, Tahoma; }
+.brand strong::after { content: "✨"; font-size: 20px; vertical-align: top; }
+.logo { font: 900 28px Rokh, Tahoma; text-align: center; }
+button { font-weight: 500; border: 0; box-shadow: 0 5px 0 #b98900; margin-bottom: 6px; }
+button:active { transform: translateY(4px); box-shadow: 0 1px 0 #b98900; }
+button.ghost { border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line); }
+button.tile { display: flex; align-items: center; gap: 14px; text-align: right; background: var(--navy); color: #fff; box-shadow: 0 6px 0 var(--gold); margin: 14px 0; border-radius: 18px; }
+.tile small { display: block; font-weight: 400; opacity: .8; }
+.tile b { font-size: 18px; }
+.icon { display: inline-grid; place-items: center; width: 48px; height: 48px; flex: none; background: var(--gold); border-radius: 14px; margin-inline-end: 8px; vertical-align: middle; }
+.icon svg { width: 28px; height: 28px; fill: none; stroke: #13003D; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.empty { text-align: center; }
+nav button { box-shadow: none; margin: 0; }
+summary { font-weight: 700; }
