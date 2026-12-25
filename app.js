@@ -276,6 +276,8 @@ async function editExam(code) {
   });
 }
 
+let section = "all";
+const manage = name => { section = name; page.innerHTML = ""; admin(); };
 const COUNSELLOR_PAGES = {
   chome: { title: "خانه", async show() {
     add("div", "رادیوم", "logo");
@@ -439,6 +441,7 @@ async function board(kind, title, to = "") {
     input.placeholder = { slot: "مثلاً شنبه ساعت ۱۷", mood: "چند ساعت خوابیدی؟ حالت چطور است؟", file: "عنوان و لینک فایل" }[kind] || "بنویس...";
     button("ثبت", async () => { if (await api("post", { kind, to, text: input.value.trim() })) reload(); });
   }
+  if (kind === "ask" && !boss && !me.coach) add("p", "هنوز مشاوری به تو وصل نشده، پس کسی سؤالت را نمی‌بیند.");
   const d = await api("items", { kind, to });
   if (!d) return;
   if (!d.items.length) empty(kind === "plan" || kind === "file" ? "book" : "user", "هنوز چیزی اینجا نیست");
